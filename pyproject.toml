@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "uao"
+version = "0.1.0"
+description = "Universal Agent Orchestrator: one supervisor, agents from any framework, approvals and budgets enforced by the runtime."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["langgraph>=1.3,<2", "pydantic>=2.13,<3"]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=2.19,<3"]
+claude-sdk = ["claude-agent-sdk>=0.2.172"]
+databricks = [
+    "mlflow>=3.18,<4",
+    "databricks-agents",
+    "langgraph-checkpoint-postgres>=3.3",
+    "psycopg[binary,pool]>=3.3",
+]
+bedrock = ["boto3"]
+dev = ["pytest>=9", "pytest-asyncio>=1.5", "langgraph-checkpoint-sqlite>=3.2", "mlflow>=3.18,<4"]
+
+[tool.setuptools.packages.find]
+include = ["uao*"]
+
+[tool.setuptools.package-data]
+uao = ["prompts/*.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
