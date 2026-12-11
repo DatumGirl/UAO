@@ -16,6 +16,9 @@ from .tracing import NullTracer, Tracer
 from .types import RunResult, RunStatus, Supervisor
 
 
+SWEEPER = "system:approval-sweeper"
+
+
 class Orchestrator:
     def __init__(
         self,
@@ -35,6 +38,7 @@ class Orchestrator:
         self.budget = budget or Budget()
         self.policy = policy or ApprovalPolicy()
         self.tracer = tracer or NullTracer()
+        self._clock = clock
         self._graph = build_graph(
             registry=registry,
             supervisor=supervisor,
@@ -44,6 +48,7 @@ class Orchestrator:
             clock=clock,
             sleep=sleep,
         ).compile(checkpointer=checkpointer if checkpointer is not None else InMemorySaver())
+        self._checkpointer = self._graph.checkpointer
 
     def _config(self, thread_id: str) -> dict[str, Any]:
         return {
@@ -99,6 +104,36 @@ class Orchestrator:
         if not snap.values:
             return None
         return self._to_result(thread_id, snap)
+
+    async def expire(self, thread_id: str) -> RunResult | None:
+        """Close one approval request if its window has passed. Returns the new
+        result, or None when the thread is not paused or has not expired yet."""
+        snap = await self._graph.aget_state(self._config(thread_id))
+        if not snap.values or "approval" not in (snap.next or ()):
+            return None
+        pending = snap.values.get("pending") or {}
+        if self._clock() <= pending.get("expires_at", float("inf")):
+            return None
+        return await self.resume(
+            thread_id, approved=False, approver=SWEEPER,
+            note="approval window expired with no answer",
+            approval_id=pending.get("approval_id"),
+        )
+
+    async def sweep(self, thread_ids: list[str] | None = None) -> list[RunResult]:
+        """Expire every overdue approval. Run this from a scheduled job.
+        With no thread_ids, every thread in the checkpointer is scanned."""
+        if thread_ids is None:
+            seen: dict[str, None] = {}
+            async for item in self._checkpointer.alist(None):
+                seen.setdefault(item.config["configurable"]["thread_id"], None)
+            thread_ids = list(seen)
+        out = []
+        for tid in thread_ids:
+            result = await self.expire(tid)
+            if result is not None:
+                out.append(result)
+        return out
 
     async def _result(self, thread_id: str) -> RunResult:
         return self._to_result(thread_id, await self._graph.aget_state(self._config(thread_id)))

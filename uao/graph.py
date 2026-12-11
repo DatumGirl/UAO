@@ -53,7 +53,9 @@ class State(TypedDict, total=False):
 
 
 SUPERVISOR_BACKOFF_S = (0.5, 1.0)  # waits between the three graph attempts
-_DELEGATION_KINDS = {"agent_result", "agent_error", "policy_block", "approval_denied"}
+_DELEGATION_KINDS = {
+    "agent_result", "agent_error", "policy_block", "approval_denied", "shadow_proposal",
+}
 
 
 def idempotency_key(run_id: str, step: int) -> str:
@@ -265,6 +267,28 @@ def build_graph(
             }
         if not policy.needs_approval(spec):
             return {"pending": None}
+        if policy.shadow:
+            tracer.emit(
+                "shadow_proposal", run_id=state["run_id"], step=state["steps"],
+                agent=spec.name, side_effect=spec.side_effect.value,
+                instructions=d["instructions"], reason=d["reason"],
+                tainted_by_untrusted_content=bool(state.get("tainted")),
+            )
+            return {
+                "decision": None,
+                "pending": None,
+                "history": [
+                    {
+                        "kind": "shadow_proposal",
+                        "step": state["steps"],
+                        "agent": spec.name,
+                        "instructions": d["instructions"],
+                        "content": "Shadow mode: this action was recorded as a proposal "
+                        "and NOT executed. Finish with what you know and say what you "
+                        "would have done.",
+                    }
+                ],
+            }
         now = clock()  # written before the interrupt: the window survives restarts
         pending = {
             "approval_id": uuid.uuid4().hex,
@@ -294,6 +318,8 @@ def build_graph(
         now = clock()
         denial = validate_answer(answer, pending, now)
         ans = answer if isinstance(answer, dict) else {}
+        if denial is None:
+            denial = policy.check_authorized(ans["approver"], pending)
         record = {
             **pending,
             "approved": denial is None,

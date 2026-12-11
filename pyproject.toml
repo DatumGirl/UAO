@@ -19,6 +19,7 @@ databricks = [
     "langgraph-checkpoint-postgres>=3.3",
     "psycopg[binary,pool]>=3.3",
 ]
+bedrock = ["boto3"]
 dev = ["pytest>=9", "pytest-asyncio>=1.5", "langgraph-checkpoint-sqlite>=3.2", "mlflow>=3.18,<4"]
 
 [tool.setuptools.packages.find]

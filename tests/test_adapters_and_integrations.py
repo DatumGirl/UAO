@@ -266,7 +266,8 @@ async def test_a_failing_tracer_never_stops_a_run():
 async def test_all_events_carry_run_id_and_known_names():
     known = {"run_start", "supervisor_decision", "supervisor_retry", "supervisor_error",
              "invalid_decision", "loop_detected", "budget_stop", "policy_block",
-             "approval_requested", "approval_resolved", "agent_start", "agent_end", "run_end"}
+             "approval_requested", "approval_resolved", "agent_start", "agent_end", "run_end",
+             "shadow_proposal"}
     actor = FakeAgent("actor", SideEffect.WRITE)
     orch, _, tracer, _ = build([{"action": "x"}, TransientModelError("503"), delegate("actor"),
                                 finish()], actor)
